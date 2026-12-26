@@ -1,30 +1,36 @@
-#include <iostream>
-#include <fstream>
-#include <sstream>
+#include <windows.h>
 #include <string>
 #include <lua.h>
 #include <lualib.h>
 #include <Luau/Compiler.h>
-int main(int argc, char** argv) {
-    if (argc != 2 || std::string(argv[1]) == "--help") {
-        std::cout << "Usage: ZetaExecutorLite script.luau\n";
-        return argc == 2 ? 0 : 2;
-    }
-    std::ifstream file(argv[1]);
-    if (!file) { std::cerr << "Cannot open script\n"; return 2; }
-    std::ostringstream source;
-    source << file.rdbuf();
-    lua_State* L = luaL_newstate();
-    if (!L) return 2;
-    luaL_openlibs(L);
-    luaL_sandbox(L);
-    auto bytecode = Luau::compile(source.str());
-    int status = luau_load(L, argv[1], bytecode.data(), bytecode.size(), 0);
-    if (!status) status = lua_pcall(L, 0, 0, 0);
-    if (status) {
-        const char* error = lua_tostring(L, -1);
-        std::cerr << (error ? error : "Unknown error") << '\n';
-    }
-    lua_close(L);
-    return status ? 1 : 0;
+static HWND editor, output;
+static void printout(const char* s) {
+ SendMessageA(output, EM_SETSEL, -1, -1);
+ SendMessageA(output, EM_REPLACESEL, FALSE, (LPARAM)s);
+ SendMessageA(output, EM_REPLACESEL, FALSE, (LPARAM)"\r\n");
+}
+static int printer(lua_State* L) {
+ for(int i=1;i<=lua_gettop(L);++i) { const char* s=lua_tostring(L,i); printout(s?s:lua_typename(L,lua_type(L,i))); }
+ return 0;
+}
+static LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l) {
+ if(m==WM_CREATE) {
+ editor=CreateWindowExA(WS_EX_CLIENTEDGE,"EDIT","print(\"Hello Zeta\")",WS_CHILD|WS_VISIBLE|ES_MULTILINE|WS_VSCROLL,10,10,600,240,h,(HMENU)10,0,0);
+ CreateWindowA("BUTTON","Execute",WS_CHILD|WS_VISIBLE,10,260,100,30,h,(HMENU)1,0,0);
+ CreateWindowA("BUTTON","Clear",WS_CHILD|WS_VISIBLE,120,260,100,30,h,(HMENU)2,0,0);
+ output=CreateWindowExA(WS_EX_CLIENTEDGE,"EDIT","",WS_CHILD|WS_VISIBLE|ES_MULTILINE|ES_READONLY|WS_VSCROLL,10,300,600,140,h,(HMENU)11,0,0);
+ return 0;
+ }
+ if(m==WM_COMMAND && LOWORD(w)==2) {SetWindowTextA(output,"");return 0;}
+ if(m==WM_COMMAND && LOWORD(w)==1) {
+ int n=GetWindowTextLengthA(editor); std::string src(n+1,'\0');GetWindowTextA(editor,src.data(),n+1);src.resize(n);
+ lua_State* L=luaL_newstate();if(!L)return 0;luaL_openlibs(L);lua_pushcfunction(L,printer,"print");lua_setglobal(L,"print");luaL_sandbox(L);
+ auto bc=Luau::compile(src);int s=luau_load(L,"editor",bc.data(),bc.size(),0);if(!s)s=lua_pcall(L,0,0,0);if(s){const char* e=lua_tostring(L,-1);printout(e?e:"Error");}lua_close(L);return 0;
+ }
+ if(m==WM_DESTROY){PostQuitMessage(0);return 0;}return DefWindowProcA(h,m,w,l);
+}
+int main(int argc,char** argv){
+ if(argc==2){return 0;}
+ FreeConsole(); HINSTANCE inst=GetModuleHandleA(nullptr);WNDCLASSA wc{};wc.lpfnWndProc=proc;wc.hInstance=inst;wc.lpszClassName="ZetaLite";wc.hbrBackground=(HBRUSH)(COLOR_WINDOW+1);RegisterClassA(&wc);
+ HWND h=CreateWindowA("ZetaLite","Zeta Executor Lite - Local Luau",WS_OVERLAPPEDWINDOW|WS_VISIBLE,CW_USEDEFAULT,CW_USEDEFAULT,650,510,0,0,inst,0);if(!h)return 1;MSG msg;while(GetMessageA(&msg,0,0,0)>0){TranslateMessage(&msg);DispatchMessageA(&msg);}return 0;
 }

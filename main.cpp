@@ -18,10 +18,21 @@ static LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l) {
  editor=CreateWindowExA(WS_EX_CLIENTEDGE,"EDIT","print(\"Hello Zeta\")",WS_CHILD|WS_VISIBLE|ES_MULTILINE|WS_VSCROLL,10,10,600,240,h,(HMENU)10,0,0);
  CreateWindowA("BUTTON","Execute",WS_CHILD|WS_VISIBLE,10,260,100,30,h,(HMENU)1,0,0);
  CreateWindowA("BUTTON","Clear",WS_CHILD|WS_VISIBLE,120,260,100,30,h,(HMENU)2,0,0);
+ CreateWindowA("BUTTON","Analyze",WS_CHILD|WS_VISIBLE,230,260,100,30,h,(HMENU)3,0,0);
  output=CreateWindowExA(WS_EX_CLIENTEDGE,"EDIT","",WS_CHILD|WS_VISIBLE|ES_MULTILINE|ES_READONLY|WS_VSCROLL,10,300,600,140,h,(HMENU)11,0,0);
  return 0;
  }
  if(m==WM_COMMAND && LOWORD(w)==2) {SetWindowTextA(output,"");return 0;}
+ if(m==WM_COMMAND && LOWORD(w)==3) {
+ int n=GetWindowTextLengthA(editor);std::string src(n+1,'\0');GetWindowTextA(editor,src.data(),n+1);src.resize(n);
+ auto bc=Luau::compile(src);
+ if(!bc.empty() && bc[0]==0){printout(bc.c_str()+1);return 0;}
+ printout("Luau syntax check passed.");
+ for(const char* api: {"game","workspace","Instance","LocalPlayer","RemoteEvent","getgenv","hookfunction","loadstring","HttpGet"}) {
+ if(src.find(api)!=std::string::npos){std::string msg=std::string("Review unsupported or restricted API: ")+api;printout(msg.c_str());}
+ }
+ printout("Static heuristic only; no Roblox connection.");return 0;
+ }
  if(m==WM_COMMAND && LOWORD(w)==1) {
  int n=GetWindowTextLengthA(editor); std::string src(n+1,'\0');GetWindowTextA(editor,src.data(),n+1);src.resize(n);
  lua_State* L=luaL_newstate();if(!L)return 0;luaL_openlibs(L);lua_pushcfunction(L,printer,"print");lua_setglobal(L,"print");luaL_sandbox(L);

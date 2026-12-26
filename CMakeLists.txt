@@ -1,6 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
 project(ZetaExecutorLite LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_POLICY_VERSION_MINIMUM 3.5 CACHE STRING "Minimum policy compatibility for Luau")
 include(FetchContent)
 set(LUAU_BUILD_CLI OFF CACHE BOOL "" FORCE)
 set(LUAU_BUILD_TESTS OFF CACHE BOOL "" FORCE)

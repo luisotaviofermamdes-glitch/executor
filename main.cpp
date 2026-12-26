@@ -1,9 +1,15 @@
 #include <windows.h>
 #include <string>
+#include <cstdlib>
+#include <chrono>
+struct Budget { size_t used=0; std::chrono::steady_clock::time_point deadline; };
+static void* alloc(void* ud,void* p,size_t old,size_t n){auto& b=*static_cast<Budget*>(ud);if(!p)old=0;if(!n){std::free(p);b.used-=old;return nullptr;}if(n>64*1024*1024 || b.used-old>64*1024*1024-n)return nullptr;void* q=std::realloc(p,n);if(q)b.used=b.used-old+n;return q;}
+
 #include <lua.h>
 #include <lualib.h>
 #include <Luau/Compiler.h>
 static HWND editor, output;
+static void watchdog(lua_State* L,int gc){if(gc>=0)return;auto* b=static_cast<Budget*>(lua_callbacks(L)->userdata);if(std::chrono::steady_clock::now()>b->deadline)luaL_error(L,"Execution time limit exceeded");}
 static void printout(const char* s) {
  SendMessageA(output, EM_SETSEL, -1, -1);
  SendMessageA(output, EM_REPLACESEL, FALSE, (LPARAM)s);
@@ -35,7 +41,7 @@ static LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l) {
  }
  if(m==WM_COMMAND && LOWORD(w)==1) {
  int n=GetWindowTextLengthA(editor); std::string src(n+1,'\0');GetWindowTextA(editor,src.data(),n+1);src.resize(n);
- lua_State* L=luaL_newstate();if(!L)return 0;luaL_openlibs(L);lua_pushcfunction(L,printer,"print");lua_setglobal(L,"print");luaL_sandbox(L);
+ Budget budget{0,std::chrono::steady_clock::now()+std::chrono::seconds(3)};lua_State* L=lua_newstate(alloc,&budget);if(!L)return 0;lua_callbacks(L)->userdata=&budget;lua_callbacks(L)->interrupt=watchdog;luaL_openlibs(L);lua_pushcfunction(L,printer,"print");lua_setglobal(L,"print");luaL_sandbox(L);
  auto bc=Luau::compile(src);int s=luau_load(L,"editor",bc.data(),bc.size(),0);if(!s)s=lua_pcall(L,0,0,0);if(s){const char* e=lua_tostring(L,-1);printout(e?e:"Error");}lua_close(L);return 0;
  }
  if(m==WM_DESTROY){PostQuitMessage(0);return 0;}return DefWindowProcA(h,m,w,l);
